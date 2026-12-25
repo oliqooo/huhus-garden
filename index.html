@@ -1453,38 +1453,46 @@ function possumModel(){
   // a common brushtail possum: silver-grey coat, cream belly, dark muzzle stripe, big glossy eyes, tall ears, long black brush of a tail.
   // nose points along +z, origin at the hind feet. Furry parts get a second, slightly larger shell of strands for a soft outline.
   const MT=POSSUM_MATS;
-  const geo=(g,c,c2,blend)=>{ g=g.index?g.toNonIndexed():g; const P=g.attributes.position, n=P.count, a=new Float32Array(n*3), A=new THREE.Color(LC(c)), Bc=new THREE.Color(LC(c2||c)), q=new THREE.Color();
-    for (let i=0;i<n;i++){ const u=blend?blend(P.getX(i),P.getY(i),P.getZ(i)):0; q.copy(A).lerp(Bc,clamp(u,0,1)); a[i*3]=q.r; a[i*3+1]=q.g; a[i*3+2]=q.b; } g.setAttribute("color",new THREE.BufferAttribute(a,3)); return g; };
+  const mix=(a,b,t)=>{ const A=new THREE.Color(a), Bq=new THREE.Color(b); return "#"+A.lerp(Bq,clamp(t,0,1)).getHexString(); };
+  const sm=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const geo=(g,c,c2,blend)=>{ g=g.index?g.toNonIndexed():g; const P=g.attributes.position, n=P.count, a=new Float32Array(n*3), A=new THREE.Color(typeof c==="function"?"#000":LC(c)), Bc=new THREE.Color(typeof c==="function"?"#000":LC(c2||c)), q=new THREE.Color();
+    for (let i=0;i<n;i++){ if (typeof c==="function"){ q.set(LC(c(P.getX(i),P.getY(i),P.getZ(i)))); } else { const u=blend?blend(P.getX(i),P.getY(i),P.getZ(i)):0; q.copy(A).lerp(Bc,clamp(u,0,1)); } a[i*3]=q.r; a[i*3+1]=q.g; a[i*3+2]=q.b; } g.setAttribute("color",new THREE.BufferAttribute(a,3)); return g; };
   const join=(list)=>THREE.BufferGeometryUtils.mergeBufferGeometries(list);
   const furry=(parent,g,shell)=>{ const m=new THREE.Mesh(g,MT.fur); m.castShadow=true; parent.add(m); if (shell!==false){ const sg=g.clone(); sg.scale(1.09,1.09,1.07); parent.add(new THREE.Mesh(sg,MT.fuzz)); } return m; };
   const root=new THREE.Group(), body=new THREE.Group(); root.add(body); body.position.set(0,.13,0);
   // body: long and a little hunched, silver on the back fading to cream underneath
   const belly=(x,y)=> y<-.02 ? 1 : y<.02 ? (.02-y)/.04 : 0;
-  furry(body, join([ geo(new THREE.SphereGeometry(.12,20,14).scale(1,.86,1.85).translate(0,.01,.13),"#6f6c6a","#e2d7c2",belly),
+  furry(body, join([ geo(new THREE.SphereGeometry(.12,24,16).scale(1,.86,1.85).translate(0,.01,.13),(x,y,z)=>{ const b=belly(x,y); if (b>.5) return "#e2d7c2"; const sp=Math.exp(-(x*x)/(2*.03*.03))*(y>.05?1:0); const ru=Math.max(0,1-Math.abs(z-.25)/.08)*(y>.0?1:0)*.35; return mix(mix(mix("#716e6c","#e2d7c2",b),"#4d4a49",sp*.7),"#8a6b56",ru); }),
                      geo(new THREE.SphereGeometry(.1,16,12).scale(1.05,.95,1.1).translate(0,.035,-.03),"#646160","#dcd0bb",belly),
                      geo(new THREE.SphereGeometry(.085,16,12).scale(1,.95,1.2).translate(0,.045,.27),"#74716f","#e6dccb",belly) ]));
   const head=new THREE.Group(); head.position.set(0,.085,.36); body.add(head);
   // head: round skull, tapering pointed snout, pale cheeks, dark stripe down the nose
-  furry(head, join([ geo(new THREE.SphereGeometry(.07,18,14).scale(1.05,.95,1),"#7d7a78","#e8dfd1",(x,y)=>y<-.01?1:0),
-                     geo(new THREE.ConeGeometry(.05,.12,16).rotateX(Math.PI/2).translate(0,-.018,.085),"#a3a09c","#f1eadf",(x,y)=>y<-.03?1:0),
-                     geo(new THREE.SphereGeometry(.03,12,10).scale(1.25,.7,.9).translate(.035,-.025,.035),"#ece4d6"), geo(new THREE.SphereGeometry(.03,12,10).scale(1.25,.7,.9).translate(-.035,-.025,.035),"#ece4d6") ]));
-  head.add(new THREE.Mesh(geo(new THREE.SphereGeometry(.018,10,8).scale(.8,.5,3.4).translate(0,.022,.07),"#3a3533"),MT.fur));
+  const faceCol=(x,y,z)=>{ // positions in head space
+    let c="#8a8785";                                                        // grey crown
+    c=mix(c,"#ece4d7", sm(-.005,-.04,y));                                   // pale chin and throat
+    c=mix(c,"#e3dacb", sm(.03,.0,Math.abs(x))*sm(-.03,.01,-y)*sm(.02,.07,z)*.0+sm(.02,.045,Math.abs(x))*sm(.01,-.03,y)*.85); // pale cheeks
+    const band=Math.exp(-(x*x)/(2*.011*.011))*sm(-.02,.01,y)*sm(.0,.05,z+.02); c=mix(c,"#4a4442",band*.65);   // dark nose band
+    [-1,1].forEach(sd=>{ const dx=x-sd*.04, dy=y-.016, dz=z-.05, d=Math.sqrt(dx*dx+dy*dy+dz*dz); c=mix(c,"#3e3937", sm(.036,.024,d)*.8); });  // dark around the eyes
+    return c; };
+  furry(head, join([ geo(new THREE.SphereGeometry(.07,24,18).scale(1.05,.95,1),faceCol),
+                     geo(new THREE.ConeGeometry(.05,.12,20,4).rotateX(Math.PI/2).translate(0,-.018,.085),(x,y,z)=>faceCol(x,y+.0,z)),
+                     geo(new THREE.SphereGeometry(.028,12,10).scale(1.3,.75,.9).translate(.036,-.026,.04),"#ece4d6"), geo(new THREE.SphereGeometry(.028,12,10).scale(1.3,.75,.9).translate(-.036,-.026,.04),"#ece4d6") ]));
   const nose=new THREE.Mesh(geo(new THREE.SphereGeometry(.015,12,10).scale(1.3,.95,.9).translate(0,-.012,.145),"#d77b8d"),MT.skin); head.add(nose);
   head.add(new THREE.Mesh(geo(new THREE.SphereGeometry(.011,8,6).scale(1.5,.5,.8).translate(0,-.04,.11),"#3b2f2f"),MT.skin));
   { const wv=[]; [-1,1].forEach(sd=>{ for (let k=0;k<5;k++){ const a=(k-2)*.16; wv.push(sd*.02,-.015,.125, sd*(.09+k*.004),-.02+a*.12+(k-2)*.006,.12+Math.cos(a)*.03); } });
     const wg=new THREE.BufferGeometry(); wg.setAttribute("position",new THREE.Float32BufferAttribute(wv,3)); head.add(new THREE.LineSegments(wg,MT.whisk)); }
   const ears=[]; [-1,1].forEach(sd=>{ const e=new THREE.Group(); e.position.set(sd*.042,.052,-.01); e.rotation.z=-sd*.28; head.add(e);
-    e.add(new THREE.Mesh(join([ geo(new THREE.SphereGeometry(.04,14,10).scale(.72,1.45,.3).translate(0,.05,0),"#5f5b59","#3e3a39",(x,y)=>y>.07?1:0),
+    e.add(new THREE.Mesh(join([ geo(new THREE.SphereGeometry(.04,16,12).scale(.72,1.45,.3).translate(0,.05,0),(x,y)=>y>.085?"#2e2a29":y<.02?"#bdb6ae":"#5f5b59"),
                                 geo(new THREE.SphereGeometry(.03,12,8).scale(.6,1.25,.18).translate(0,.048,.009),"#d99aa6") ]),MT.fur)); ears.push(e); });
   const eyes=[]; [-1,1].forEach(sd=>{ const e=new THREE.Group(); e.position.set(sd*.04,.016,.052); e.rotation.y=sd*.45; head.add(e);
-    e.add(new THREE.Mesh(join([ geo(new THREE.SphereGeometry(.024,14,12).scale(1,1,.85),"#0d0908"), geo(new THREE.SphereGeometry(.007,8,6).translate(.006,.009,.019),"#ffffff"), geo(new THREE.SphereGeometry(.0035,6,4).translate(-.006,-.006,.02),"#cfd8ff") ]),MT.gloss));
-    e.add(new THREE.Mesh(geo(new THREE.TorusGeometry(.025,.005,6,16),"#4a4442"),MT.fur)); eyes.push(e); });
+    e.add(new THREE.Mesh(join([ geo(new THREE.SphereGeometry(.026,18,14).scale(1,1,.8),(x,y,z)=>z>.012?"#0a0707":"#2a1a12"), geo(new THREE.SphereGeometry(.007,8,6).translate(.006,.009,.019),"#ffffff"), geo(new THREE.SphereGeometry(.0035,6,4).translate(-.006,-.006,.02),"#cfd8ff") ]),MT.gloss));
+    eyes.push(e); });
   // tail: a long, bushy black brush, grey at the root, curling at the tip
   const tail=[]; let parent=body; for (let k=0;k<8;k++){ const seg=new THREE.Group(); seg.position.set(0,k?0:.03,k?-.06:-.1); parent.add(seg);
     const r=k<2?.045+k*.008:k<6?.062-(k-2)*.002:.05-(k-6)*.012; furry(seg, geo(new THREE.SphereGeometry(r,12,10).scale(1,1,1.5).translate(0,0,-.03),k<1?"#5c5856":"#262221",k<1?"#3a3534":"#181514",(x,y)=>y<0?1:0)); tail.push(seg); parent=seg; }
   const legs=[]; [[-.065,.27,1],[.065,.27,1],[-.075,0,0],[.075,0,0]].forEach(([x,z,front],k)=>{ const l=new THREE.Group(); l.position.set(x,-.015,z); body.add(l);
     furry(l, geo(new THREE.CylinderGeometry(front?.022:.03,.017,.12,10).translate(0,-.06,0),"#7d7977","#3b3634",(x,y)=>y<-.07?1:0), false);
-    l.add(new THREE.Mesh(geo(new THREE.SphereGeometry(.02,10,8).scale(1.25,.55,1.6).translate(0,-.118,.014),"#5a4a4c"),MT.skin)); legs.push(l); });
+    l.add(new THREE.Mesh(join([ geo(new THREE.SphereGeometry(.02,10,8).scale(1.25,.55,1.6).translate(0,-.118,.014),"#4e4244"), ...[-1.5,-.5,.5,1.5].map(f=>geo(new THREE.SphereGeometry(.0065,6,5).translate(f*.0085,-.121,.04),"#d69aa4")) ]),MT.skin)); legs.push(l); });
   root.scale.setScalar(1.4);
   return { root, body, head, ears, eyes, tail, legs, nose };
 }
